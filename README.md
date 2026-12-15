@@ -31,18 +31,20 @@ Enables AI agents and LLM clients to authenticate, read dialogs and chat histori
 
 ## Architecture
 
-```
-LLM Client (Claude Desktop / Cursor / Antigravity / Cline)
-                        │
-                        │ JSON-RPC (STDIO / SSE / Streamable HTTP)
-                        ▼
-                Bale MCP Server
-                        │
-               Session Connection Pool
-                        │
-           aiobale Async Client (WebSockets / Protobuf)
-                        ▼
-              Bale Messenger Network
+```mermaid
+flowchart TD
+    Client["LLM Client (Claude Desktop / Cursor / Antigravity / Cline)"]
+    Server["Bale MCP Server (66 Tools)"]
+    Tools["Tool Modules: Auth · Messaging · Media · Contacts · Groups · Engagement"]
+    Pool["SessionManager (Multi-Account .bale Pool)"]
+    Aiobale["aiobale Async Client (WebSocket · gRPC-Web · Protobuf)"]
+    Bale["Bale Messenger Network"]
+
+    Client -->|"JSON-RPC (STDIO / SSE / Streamable HTTP)"| Server
+    Server --> Tools
+    Tools --> Pool
+    Pool --> Aiobale
+    Aiobale -->|"WSS / HTTPS"| Bale
 ```
 
 ---
