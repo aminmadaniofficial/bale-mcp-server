@@ -43,9 +43,9 @@ class SessionManager:
         sessions_dir = config.ensure_sessions_dir()
         found_files: List[Path] = list(sessions_dir.glob("*.bale"))
 
-        # Also inspect fallback directory if primary sessions dir has no files
-        fallback_dir = Path("/home/aminmadani/projects/aiobale-pkg/sessions")
-        if not found_files and fallback_dir.exists():
+        # Also inspect optional fallback directory if primary sessions dir has no files
+        fallback_dir = config.FALLBACK_SESSIONS_DIR
+        if not found_files and fallback_dir and fallback_dir.exists():
             found_files.extend(list(fallback_dir.glob("*.bale")))
 
         sessions: List[Dict[str, Any]] = []
@@ -104,9 +104,9 @@ class SessionManager:
         if candidate_raw.exists() and candidate_raw.is_file():
             return candidate_raw
 
-        # Check fallback directory
-        fallback_dir = Path("/home/aminmadani/projects/aiobale-pkg/sessions")
-        if fallback_dir.exists():
+        # Check optional fallback directory
+        fallback_dir = config.FALLBACK_SESSIONS_DIR
+        if fallback_dir and fallback_dir.exists():
             fb_candidate = fallback_dir / f"{session_identifier}.bale"
             if fb_candidate.exists():
                 return fb_candidate

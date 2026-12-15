@@ -3,6 +3,7 @@ Configuration module for Bale MCP Server.
 """
 
 from pathlib import Path
+from typing import Optional
 import os
 
 
@@ -16,6 +17,13 @@ class Config:
     SESSIONS_DIR: Path = Path(
         os.getenv("BALE_SESSIONS_DIR", str(BASE_DIR / "sessions"))
     ).resolve()
+
+    # Optional fallback directory to check for .bale session files
+    FALLBACK_SESSIONS_DIR: Optional[Path] = (
+        Path(os.getenv("BALE_FALLBACK_SESSIONS_DIR")).resolve()
+        if os.getenv("BALE_FALLBACK_SESSIONS_DIR")
+        else None
+    )
 
     # Preselected session name or phone number
     ACTIVE_SESSION: str = os.getenv("BALE_ACTIVE_SESSION", "")

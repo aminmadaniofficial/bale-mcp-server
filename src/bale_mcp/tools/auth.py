@@ -5,6 +5,7 @@ Authentication and account management tools for Bale MCP Server.
 from typing import Any, Dict, List, Optional
 from mcp.server.mcpserver import MCPServer
 from bale_mcp.session_manager import session_manager
+from bale_mcp.utils import serialize_entity
 
 
 def register_auth_tools(server: MCPServer) -> None:
@@ -108,10 +109,89 @@ def register_auth_tools(server: MCPServer) -> None:
 
     @server.tool(
         name="bale_disconnect",
-        description="Disconnect the currently active Bale user account.",
+        description="[Auth & Account] Disconnect the currently active Bale user account.",
     )
     async def bale_disconnect() -> Dict[str, Any]:
         """
         Disconnects the active account session.
         """
         return await session_manager.disconnect()
+
+    @server.tool(
+        name="bale_get_auth_sessions",
+        description="[Auth & Account] List all active logged-in devices and sessions for the current Bale account.",
+    )
+    async def bale_get_auth_sessions() -> Dict[str, Any]:
+        """Retrieves active auth sessions."""
+        client = await session_manager.get_client()
+        try:
+            res = await client.get_auth_sessions()
+            return {"success": True, "sessions": serialize_entity(res)}
+        except Exception as e:
+            return {"success": False, "error": str(e)}
+
+    @server.tool(
+        name="bale_terminate_session",
+        description="[Auth & Account] Terminate another active device session by its session ID.",
+    )
+    async def bale_terminate_session(session_id: int) -> Dict[str, Any]:
+        """
+        Terminates a specific auth session.
+
+        Args:
+            session_id: ID of the session to terminate (from bale_get_auth_sessions).
+        """
+        client = await session_manager.get_client()
+        try:
+            res = await client.terminate_session(id=session_id)
+            return {"success": True, "result": serialize_entity(res)}
+        except Exception as e:
+            return {"success": False, "error": str(e)}
+
+    @server.tool(
+        name="bale_update_profile",
+        description="[Auth & Account] Update the active user's display name, @username, or bio/about.",
+    )
+    async def bale_update_profile(
+        name: Optional[str] = None,
+        username: Optional[str] = None,
+        about: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """
+        Updates profile fields (any combination of name, username, about).
+
+        Args:
+            name: New display name.
+            username: New public @username (without @).
+            about: New bio/about text.
+        """
+        client = await session_manager.get_client()
+        updated: Dict[str, Any] = {}
+        try:
+            if name is not None:
+                updated["name"] = serialize_entity(await client.edit_name(name))
+            if username is not None:
+                updated["username"] = serialize_entity(await client.edit_username(username))
+            if about is not None:
+                updated["about"] = serialize_entity(await client.edit_about(about))
+            return {"success": True, "updated": updated}
+        except Exception as e:
+            return {"success": False, "error": str(e), "updated": updated}
+
+    @server.tool(
+        name="bale_check_username",
+        description="[Auth & Account] Check whether a @username is available on Bale.",
+    )
+    async def bale_check_username(username: str) -> Dict[str, Any]:
+        """
+        Checks username availability.
+
+        Args:
+            username: Username to check (with or without leading @).
+        """
+        client = await session_manager.get_client()
+        try:
+            available = await client.check_username(username.lstrip("@"))
+            return {"success": True, "username": username.lstrip("@"), "available": available}
+        except Exception as e:
+            return {"success": False, "error": str(e)}

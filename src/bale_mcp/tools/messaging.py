@@ -455,7 +455,7 @@ def register_messaging_tools(server: MCPServer) -> None:
 
     @server.tool(
         name="bale_pin_message",
-        description="Pin a message in a private chat or group.",
+        description="[Messaging & Search] Pin a message in a private chat or group.",
     )
     async def bale_pin_message(
         chat_id: int,
@@ -484,5 +484,176 @@ def register_messaging_tools(server: MCPServer) -> None:
                 just_me=just_me,
             )
             return {"success": True, "result": serialize_entity(res)}
+        except Exception as e:
+            return {"success": False, "error": str(e)}
+
+    @server.tool(
+        name="bale_unpin_message",
+        description="[Messaging & Search] Unpin a specific message or unpin all messages in a chat.",
+    )
+    async def bale_unpin_message(
+        chat_id: int,
+        chat_type: str = "private",
+        message_id: Optional[int] = None,
+        unpin_all: bool = False,
+    ) -> Dict[str, Any]:
+        """
+        Unpins a message or all messages in a chat.
+
+        Args:
+            chat_id: Chat ID.
+            chat_type: Chat type ('private', 'group', 'channel').
+            message_id: Specific message ID to unpin (ignored if unpin_all=True).
+            unpin_all: If True, unpins all pinned messages in the chat.
+        """
+        client = await session_manager.get_client()
+        resolved_type = resolve_chat_type(chat_type)
+        try:
+            if unpin_all:
+                res = await client.unpin_all(chat_id=chat_id, chat_type=resolved_type)
+            else:
+                if message_id is None:
+                    return {"success": False, "error": "Provide message_id or set unpin_all=True."}
+                res = await client.unpin_message(
+                    message_id=message_id,
+                    message_date=0,
+                    chat_id=chat_id,
+                    chat_type=resolved_type,
+                )
+            return {"success": True, "result": serialize_entity(res)}
+        except Exception as e:
+            return {"success": False, "error": str(e)}
+
+    @server.tool(
+        name="bale_get_pinned_messages",
+        description="[Messaging & Search] Retrieve pinned messages in a chat, group, or channel.",
+    )
+    async def bale_get_pinned_messages(
+        chat_id: int,
+        chat_type: str = "group",
+    ) -> Dict[str, Any]:
+        """
+        Loads pinned messages for a chat.
+
+        Args:
+            chat_id: Chat ID.
+            chat_type: Chat type ('private', 'group', 'channel').
+        """
+        client = await session_manager.get_client()
+        resolved_type = resolve_chat_type(chat_type)
+        try:
+            res = await client.load_pinned_messages(chat_id=chat_id, chat_type=resolved_type)
+            return {"success": True, "pinned": serialize_entity(res)}
+        except Exception as e:
+            return {"success": False, "error": str(e)}
+
+    @server.tool(
+        name="bale_search_content",
+        description="[Messaging & Search] Search messages across Bale or within a specific chat by text query.",
+    )
+    async def bale_search_content(
+        query: str,
+        chat_id: Optional[int] = None,
+        chat_type: str = "private",
+    ) -> Dict[str, Any]:
+        """
+        Searches message content on Bale.
+
+        Args:
+            query: Search keyword or phrase.
+            chat_id: Optional chat ID to scope the search.
+            chat_type: Chat type if chat_id is provided.
+        """
+        client = await session_manager.get_client()
+        try:
+            peer = None
+            if chat_id is not None:
+                peer_type = client._resolve_peer_type(resolve_chat_type(chat_type))
+                peer = Peer(type=peer_type, id=chat_id)
+            res = await client.search_content(query=query, peer=peer)
+            return {"success": True, "results": serialize_entity(res)}
+        except Exception as e:
+            return {"success": False, "error": str(e)}
+
+    @server.tool(
+        name="bale_manage_chat",
+        description="[Messaging & Search] Clear chat history or delete a chat/conversation.",
+    )
+    async def bale_manage_chat(
+        chat_id: int,
+        action: str = "clear",
+        chat_type: str = "private",
+    ) -> Dict[str, Any]:
+        """
+        Clears or deletes a chat.
+
+        Args:
+            chat_id: Target chat ID.
+            action: 'clear' (clear history) or 'delete' (delete chat).
+            chat_type: Chat type ('private', 'group', 'channel').
+        """
+        client = await session_manager.get_client()
+        resolved_type = resolve_chat_type(chat_type)
+        try:
+            if action.strip().lower() == "delete":
+                res = await client.delete_chat(chat_id=chat_id, chat_type=resolved_type)
+            else:
+                res = await client.clear_chat(chat_id=chat_id, chat_type=resolved_type)
+            return {"success": True, "action": action, "result": serialize_entity(res)}
+        except Exception as e:
+            return {"success": False, "error": str(e)}
+
+    @server.tool(
+        name="bale_manage_dialog_state",
+        description="[Messaging & Search] Archive, unarchive, pin, or unpin dialogs in the chat list.",
+    )
+    async def bale_manage_dialog_state(
+        chat_id: int,
+        action: str,
+        chat_type: str = "private",
+    ) -> Dict[str, Any]:
+        """
+        Changes dialog list state (archive/unarchive/pin/unpin).
+
+        Args:
+            chat_id: Target chat ID.
+            action: One of 'archive', 'unarchive', 'pin', 'unpin'.
+            chat_type: Chat type ('private', 'group', 'channel').
+        """
+        client = await session_manager.get_client()
+        resolved_type = resolve_chat_type(chat_type)
+        peer_type = client._resolve_peer_type(resolved_type)
+        ex_peer = {"1": int(peer_type.value if hasattr(peer_type, "value") else peer_type), "2": chat_id}
+        act = action.strip().lower()
+        try:
+            if act == "archive":
+                res = await client.archive_dialogs(ex_peers=[ex_peer])
+            elif act == "unarchive":
+                res = await client.unarchive_dialogs(ex_peers=[ex_peer])
+            elif act == "pin":
+                res = await client.pin_dialogs(chat_id=chat_id, chat_type=resolved_type)
+            elif act == "unpin":
+                res = await client.unpin_dialogs(chat_id=chat_id, chat_type=resolved_type)
+            else:
+                return {"success": False, "error": f"Unknown action: {action}"}
+            return {"success": True, "action": act, "result": serialize_entity(res)}
+        except Exception as e:
+            return {"success": False, "error": str(e)}
+
+    @server.tool(
+        name="bale_get_link_preview",
+        description="[Messaging & Search] Fetch rich link preview metadata for a URL.",
+    )
+    async def bale_get_link_preview(url: str) -> Dict[str, Any]:
+        """
+        Retrieves link preview metadata from Bale.
+
+        Args:
+            url: Target URL string.
+        """
+        client = await session_manager.get_client()
+        try:
+            res = await client.get_link_preview(url=url)
+            return {"success": True, "preview": serialize_entity(res)}
         except Exception as e:
             return {"success": False, "error": str(e)}

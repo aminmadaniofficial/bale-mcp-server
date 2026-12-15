@@ -145,7 +145,7 @@ def register_contacts_tools(server: MCPServer) -> None:
 
     @server.tool(
         name="bale_get_blocked_users",
-        description="List all users currently blocked by the active account.",
+        description="[Contacts & Users] List all users currently blocked by the active account.",
     )
     async def bale_get_blocked_users() -> List[Dict[str, Any]]:
         """
@@ -157,3 +157,94 @@ def register_contacts_tools(server: MCPServer) -> None:
             return [serialize_entity(u) for u in blocked]
         except Exception as e:
             return [{"error": str(e)}]
+
+    @server.tool(
+        name="bale_manage_contact",
+        description="[Contacts & Users] Add or remove a user from your Bale contacts by user ID.",
+    )
+    async def bale_manage_contact(
+        user_id: int,
+        action: str = "add",
+    ) -> Dict[str, Any]:
+        """
+        Adds or removes a contact.
+
+        Args:
+            user_id: Target user ID.
+            action: 'add' or 'remove'.
+        """
+        client = await session_manager.get_client()
+        try:
+            if action.strip().lower() == "remove":
+                res = await client.remove_contact(user_id=user_id)
+            else:
+                res = await client.add_contact(user_id=user_id)
+            return {"success": True, "action": action, "result": serialize_entity(res)}
+        except Exception as e:
+            return {"success": False, "error": str(e)}
+
+    @server.tool(
+        name="bale_edit_user_local_name",
+        description="[Contacts & Users] Set or update a local contact nickname for a user.",
+    )
+    async def bale_edit_user_local_name(
+        user_id: int,
+        name: str,
+        access_hash: int = 1,
+    ) -> Dict[str, Any]:
+        """
+        Updates the local display name saved for a contact.
+
+        Args:
+            user_id: Target user ID.
+            name: Local name to save.
+            access_hash: Optional user access_hash (default 1).
+        """
+        client = await session_manager.get_client()
+        try:
+            res = await client.edit_user_local_name(
+                name=name, user_id=user_id, access_hash=access_hash
+            )
+            return {"success": True, "result": serialize_entity(res)}
+        except Exception as e:
+            return {"success": False, "error": str(e)}
+
+    @server.tool(
+        name="bale_search_contact",
+        description="[Contacts & Users] Search for a Bale user by phone number (e.g. '989121234567').",
+    )
+    async def bale_search_contact(phone_number: str) -> Dict[str, Any]:
+        """
+        Searches for a user by phone number.
+
+        Args:
+            phone_number: Phone number string.
+        """
+        client = await session_manager.get_client()
+        try:
+            res = await client.search_contact(phone_number=phone_number)
+            return {"success": True, "user": serialize_entity(res)}
+        except Exception as e:
+            return {"success": False, "error": str(e)}
+
+    @server.tool(
+        name="bale_load_avatars",
+        description="[Contacts & Users] Load profile avatar metadata for a user ID.",
+    )
+    async def bale_load_avatars(
+        user_id: int,
+        access_hash: int = 0,
+    ) -> Dict[str, Any]:
+        """
+        Fetches avatar metadata for a user.
+
+        Args:
+            user_id: Target user ID.
+            access_hash: Optional access_hash (default 0).
+        """
+        client = await session_manager.get_client()
+        try:
+            res = await client.load_avatars(user_id=user_id, access_hash=access_hash)
+            return {"success": True, "avatars": serialize_entity(res)}
+        except Exception as e:
+            return {"success": False, "error": str(e)}
