@@ -656,7 +656,7 @@ def register_messaging_tools(server: MCPServer) -> None:
             res = await client.get_link_preview(url=url)
             return {"success": True, "preview": serialize_entity(res)}
         except Exception as e:
-            return {"success": False, "error": str(e)}
+            return {"success": False, "error": str(e) or type(e).__name__}
 
     @server.tool(
         name="bale_manage_scheduled",

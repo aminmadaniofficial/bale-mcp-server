@@ -118,6 +118,7 @@ def register_reactions_tools(server: MCPServer) -> None:
         message_id: int,
         chat_type: str = "group",
         emoji: Optional[str] = None,
+        message_date: int = 0,
     ) -> Dict[str, Any]:
         """
         Fetches reactions on a message (summary or specific emoji reactor list).
@@ -127,10 +128,11 @@ def register_reactions_tools(server: MCPServer) -> None:
             message_id: Target message ID.
             chat_type: Chat type ('private', 'group', 'channel').
             emoji: Optional emoji to list specific users who reacted with it.
+            message_date: Optional message timestamp in milliseconds (defaults to 0).
         """
         client = await session_manager.get_client()
         resolved_type = resolve_chat_type(chat_type)
-        msg_ref = OtherMessage(message_id=message_id, date=0)
+        msg_ref = OtherMessage(message_id=message_id, date=message_date)
         try:
             if emoji:
                 res = await client.get_reaction_list(
@@ -142,7 +144,7 @@ def register_reactions_tools(server: MCPServer) -> None:
                 )
             return {"success": True, "reactions": serialize_entity(res)}
         except Exception as e:
-            return {"success": False, "error": str(e)}
+            return {"success": False, "error": str(e) or type(e).__name__}
 
     @server.tool(
         name="bale_get_message_views",
