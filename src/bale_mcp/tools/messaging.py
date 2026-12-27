@@ -657,3 +657,64 @@ def register_messaging_tools(server: MCPServer) -> None:
             return {"success": True, "preview": serialize_entity(res)}
         except Exception as e:
             return {"success": False, "error": str(e)}
+
+    @server.tool(
+        name="bale_manage_scheduled",
+        description="[Messaging & Search] Schedule, list, or cancel server-side scheduled text messages.",
+    )
+    async def bale_manage_scheduled(
+        action: str,
+        chat_id: Optional[int] = None,
+        chat_type: str = "group",
+        text: Optional[str] = None,
+        scheduled_at: Optional[int] = None,
+        task_id: Optional[int] = None,
+    ) -> Dict[str, Any]:
+        """
+        Manages scheduled text messages via Bale's native scheduler (aiobale >= 0.6.0).
+
+        Args:
+            action: One of 'schedule', 'list', or 'cancel'.
+            chat_id: Target chat ID (required for 'schedule' and 'list').
+            chat_type: Chat type ('private', 'group', 'channel').
+            text: Message text to schedule (required for 'schedule').
+            scheduled_at: Unix timestamp in seconds when the message should be sent (required for 'schedule').
+            task_id: Scheduled task ID to cancel (required for 'cancel').
+        """
+        client = await session_manager.get_client()
+        act = action.strip().lower()
+        try:
+            if act == "schedule":
+                if chat_id is None or not text or scheduled_at is None:
+                    return {
+                        "success": False,
+                        "error": "Provide chat_id, text, and scheduled_at (Unix seconds) for action='schedule'.",
+                    }
+                created_id = await client.schedule_message(
+                    chat_id=chat_id,
+                    text=text,
+                    scheduled_at=int(scheduled_at),
+                    chat_type=resolve_chat_type(chat_type),
+                )
+                return {"success": True, "action": act, "task_id": created_id}
+            if act == "list":
+                if chat_id is None:
+                    return {"success": False, "error": "Provide chat_id for action='list'."}
+                raw = await client.list_scheduled_tasks(
+                    chat_id=chat_id,
+                    chat_type=resolve_chat_type(chat_type),
+                )
+                decoded: Any = None
+                if raw:
+                    from aiobale.utils.protobuf import ProtoBuf
+
+                    decoded = ProtoBuf().decode(raw)
+                return {"success": True, "action": act, "tasks": serialize_entity(decoded)}
+            if act == "cancel":
+                if task_id is None:
+                    return {"success": False, "error": "Provide task_id for action='cancel'."}
+                await client.unschedule_task(int(task_id))
+                return {"success": True, "action": act, "task_id": int(task_id)}
+            return {"success": False, "error": f"Unknown action: {action}. Use 'schedule', 'list', or 'cancel'."}
+        except Exception as e:
+            return {"success": False, "error": str(e)}

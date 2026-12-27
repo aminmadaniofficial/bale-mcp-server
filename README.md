@@ -3,7 +3,7 @@
 <div align="center">
 
 [![CI Test Suite](https://github.com/aminmadaniofficial/bale-mcp-server/actions/workflows/ci.yml/badge.svg)](https://github.com/aminmadaniofficial/bale-mcp-server/actions/workflows/ci.yml)
-[![Tools](https://img.shields.io/badge/Tools-66%20Ready-success.svg)](#complete-mcp-tools-catalog-66-tools)
+[![Tools](https://img.shields.io/badge/Tools-67%20Ready-success.svg)](#complete-mcp-tools-catalog-67-tools)
 [![Powered by aiobale](https://img.shields.io/badge/Powered%20by-aiobale--py-3b82f6.svg)](https://github.com/aminmadaniofficial/aiobale)
 [![Model Context Protocol](https://img.shields.io/badge/MCP-Standard-purple.svg)](https://modelcontextprotocol.io/)
 [![Python Version](https://img.shields.io/badge/Python-3.10%2B-blue.svg)](https://www.python.org/)
@@ -18,7 +18,8 @@ Enables AI agents and LLM clients to authenticate, read dialogs and chat histori
 
 ## Key Highlights
 
-- **Native Async Performance:** Built on [`aiobale-py`](https://github.com/aminmadaniofficial/aiobale) (`>=0.4.2`) and the official Python MCP SDK (`mcp.server.mcpserver`).
+- **Native Async Performance:** Built on [`aiobale-py`](https://github.com/aminmadaniofficial/aiobale) (`>=0.6.2`) and the official Python MCP SDK (`mcp.server.mcpserver`).
+- **Dual Transport Support:** Supports both Bale Web (`WebSocket · gRPC-Web`) and native Android Actor MTProto (`TCP+TLS`) via `BALE_TRANSPORT=web|android`, with configurable `device_title`, `device_hash` (unique per session), `user_agent`, `proxy`, and `rate_limit`.
 - **Multi-Account Sessions:** Auto-discovers and switches between `.bale` sessions on disk (`BALE_SESSIONS_DIR` and optional `BALE_FALLBACK_SESSIONS_DIR`).
 - **Interactive & Programmatic Auth:** Supports CLI login (`bale-mcp login`) as well as MCP auth tools (`bale_auth_request_code`, `bale_auth_verify_code`, `bale_auth_verify_password`), active device management, and profile updates.
 - **Full Messaging & Search:** Send, reply, edit, batch-edit captions, delete, forward, pin/unpin, archive, search content, and fetch link previews.
@@ -34,22 +35,22 @@ Enables AI agents and LLM clients to authenticate, read dialogs and chat histori
 ```mermaid
 flowchart TD
     Client["LLM Client (Claude Desktop / Cursor / Antigravity / Cline)"]
-    Server["Bale MCP Server (66 Tools)"]
+    Server["Bale MCP Server (67 Tools)"]
     Tools["Tool Modules: Auth · Messaging · Media · Contacts · Groups · Engagement"]
     Pool["SessionManager (Multi-Account .bale Pool)"]
-    Aiobale["aiobale Async Client (WebSocket · gRPC-Web · Protobuf)"]
+    Aiobale["aiobale Async Client (Web WS/gRPC-Web · Android Actor MTProto TCP+TLS)"]
     Bale["Bale Messenger Network"]
 
     Client -->|"JSON-RPC (STDIO / SSE / Streamable HTTP)"| Server
     Server --> Tools
     Tools --> Pool
     Pool --> Aiobale
-    Aiobale -->|"WSS / HTTPS"| Bale
+    Aiobale -->|"WSS / HTTPS / TCP+TLS"| Bale
 ```
 
 ---
 
-## Complete MCP Tools Catalog (66 Tools)
+## Complete MCP Tools Catalog (67 Tools)
 
 ### Auth & Account (11 Tools)
 | Tool Name | Description |
@@ -66,7 +67,7 @@ flowchart TD
 | `bale_update_profile` | Update display name, `@username`, or bio/about. |
 | `bale_check_username` | Check whether a `@username` is available on Bale. |
 
-### Messaging & Search (17 Tools)
+### Messaging & Search (18 Tools)
 | Tool Name | Description |
 | :--- | :--- |
 | `bale_get_dialogs` | Retrieve recent chats, groups, and channels with resolved titles, unread counts, and last messages. |
@@ -86,6 +87,7 @@ flowchart TD
 | `bale_manage_chat` | Clear chat history or delete a conversation. |
 | `bale_manage_dialog_state` | Archive, unarchive, pin, or unpin dialogs in the chat list. |
 | `bale_get_link_preview` | Fetch rich link preview metadata for a URL. |
+| `bale_manage_scheduled` | Schedule, list, or cancel server-side scheduled text messages. |
 
 ### Media & Files (3 Tools)
 | Tool Name | Description |
@@ -163,12 +165,27 @@ uv pip install -e .
 ```bash
 bale-mcp login --phone 989XXXXXXXXX
 ```
+Optional flags: `--bale-transport web|android`, `--device-title "Chrome_138.0.0.0, Linux"`, `--user-agent "..."`, `--proxy "http://127.0.0.1:7897"`.
 This requests a verification code and saves the session locally in `./sessions/<phone>.bale`.
 
 To view existing sessions:
 ```bash
 bale-mcp list-sessions
 ```
+
+### Environment Variables
+| Variable | Default | Description |
+| :--- | :--- | :--- |
+| `BALE_SESSIONS_DIR` | `./sessions` | Directory storing `.bale` session files. |
+| `BALE_FALLBACK_SESSIONS_DIR` | — | Optional secondary directory scanned when primary is empty. |
+| `BALE_ACTIVE_SESSION` | — | Default session name or phone number. |
+| `BALE_AUTO_CONNECT` | `true` | Auto-connect to the first available session on tool call. |
+| `BALE_TRANSPORT` | `web` | `aiobale` transport (`web` or `android`). |
+| `BALE_USER_AGENT` | auto | Custom `User-Agent` (auto-matched to OS in `aiobale >= 0.6.2`). |
+| `BALE_DEVICE_TITLE` | auto | Optional default `device_title` for phone authentication. |
+| `BALE_PROXY` | — | Optional HTTP/SOCKS proxy URL. |
+| `BALE_RATE_LIMIT` | — | Optional minimum delay (seconds) between RPC requests. |
+| `BALE_LOG_LEVEL` | `INFO` | Server logging level. |
 
 ---
 

@@ -36,6 +36,27 @@ class SessionManager:
     def active_session_name(self) -> Optional[str]:
         return self._active_session_name
 
+    def _build_client(self, session_file: str) -> Client:
+        """Constructs an aiobale Client configured from Config (web or android transport)."""
+        transport = config.TRANSPORT if config.TRANSPORT in ("web", "android") else "web"
+        return Client(
+            session_file=session_file,
+            transport=transport,
+            user_agent=config.USER_AGENT,
+            proxy=config.PROXY,
+            rate_limit=config.RATE_LIMIT,
+        )
+
+    def _is_session_closed(self, client: Client) -> bool:
+        """Checks connection health for both Web (WebSocket) and Android (Actor TCP+TLS) transports."""
+        session = getattr(client, "session", None)
+        if session is None:
+            return True
+        if getattr(client, "transport", "web") == "android":
+            return not getattr(session, "connected", False)
+        ws = getattr(session, "ws", None)
+        return ws is None or ws.closed or not getattr(session, "_running", False)
+
     def list_sessions(self) -> List[Dict[str, Any]]:
         """
         Scans sessions directory and returns metadata for all available .bale session files.
@@ -152,8 +173,8 @@ class SessionManager:
                 self._active_client = None
                 self._active_session_name = None
 
-            logger.info(f"Initializing aiobale Client with session: {target_path}")
-            client = Client(session_file=str(target_path))
+            logger.info(f"Initializing aiobale Client ({config.TRANSPORT}) with session: {target_path}")
+            client = self._build_client(str(target_path))
 
             # Start client in background without signal handling (to avoid interfering with MCP runner)
             await client.start(run_in_background=True, signal_handling=False)
@@ -174,9 +195,7 @@ class SessionManager:
             else:
                 raise RuntimeError("No active Bale session connected. Use bale_connect_session first.")
 
-        session = getattr(self._active_client, "session", None)
-        ws = getattr(session, "ws", None)
-        is_closed = ws is None or ws.closed or not getattr(session, "_running", False)
+        is_closed = self._is_session_closed(self._active_client)
 
         if is_closed:
             logger.info(f"Session '{self._active_session_name}' connection dropped or closed by server. Auto-reconnecting...")
@@ -240,6 +259,7 @@ class SessionManager:
         summary = {
             "status": "connected",
             "session_name": self._active_session_name,
+            "transport": getattr(client, "transport", "web"),
             "user_id": client.id,
             "name": name,
             "username": username,
@@ -257,7 +277,13 @@ class SessionManager:
 
         return summary
 
-    async def start_phone_auth(self, phone_number: int) -> Dict[str, Any]:
+    async def start_phone_auth(
+        self,
+        phone_number: int,
+        device_title: Optional[str] = None,
+        device_hash: Optional[str] = None,
+        app_id: Optional[int] = None,
+    ) -> Dict[str, Any]:
         """
         Requests an SMS/Bale verification code for the given phone number.
         """
@@ -272,8 +298,13 @@ class SessionManager:
             sessions_dir = config.ensure_sessions_dir()
             session_file = sessions_dir / f"{phone_number}.bale"
 
-            temp_client = Client(session_file=str(session_file))
-            res = await temp_client.start_phone_auth(phone_number=phone_number)
+            temp_client = self._build_client(str(session_file))
+            res = await temp_client.start_phone_auth(
+                phone_number=phone_number,
+                device_title=device_title or config.DEVICE_TITLE,
+                device_hash=device_hash,
+                app_id=app_id,
+            )
 
             if isinstance(res, AuthErrors):
                 try:
@@ -315,7 +346,7 @@ class SessionManager:
             sessions_dir = config.ensure_sessions_dir()
             session_file = sessions_dir / f"{phone}.bale"
 
-            temp_client = self._temp_auth_client or Client(session_file=str(session_file))
+            temp_client = self._temp_auth_client or self._build_client(str(session_file))
             res = await temp_client.validate_code(code=str(code).strip(), transaction_hash=tx_hash)
 
             if isinstance(res, AuthErrors):
@@ -372,7 +403,7 @@ class SessionManager:
             sessions_dir = config.ensure_sessions_dir()
             session_file = sessions_dir / f"{phone}.bale"
 
-            temp_client = self._temp_auth_client or Client(session_file=str(session_file))
+            temp_client = self._temp_auth_client or self._build_client(str(session_file))
             res = await temp_client.validate_password(password=password, transaction_hash=tx_hash)
 
             if isinstance(res, AuthErrors):

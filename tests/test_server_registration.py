@@ -44,6 +44,7 @@ async def test_all_tools_registered():
         "bale_manage_chat",
         "bale_manage_dialog_state",
         "bale_get_link_preview",
+        "bale_manage_scheduled",
         # Media & Files
         "bale_send_media",
         "bale_get_file_url",

@@ -31,6 +31,19 @@ class Config:
     # Auto connect to the first available session if active session is not specified
     AUTO_CONNECT: bool = os.getenv("BALE_AUTO_CONNECT", "true").lower() in ("true", "1", "yes")
 
+    # aiobale transport ('web' or 'android')
+    TRANSPORT: str = os.getenv("BALE_TRANSPORT", "web").strip().lower() or "web"
+
+    # Optional custom client fingerprint / network settings forwarded to aiobale
+    USER_AGENT: Optional[str] = os.getenv("BALE_USER_AGENT") or None
+    DEVICE_TITLE: Optional[str] = os.getenv("BALE_DEVICE_TITLE") or None
+    PROXY: Optional[str] = os.getenv("BALE_PROXY") or None
+    RATE_LIMIT: Optional[float] = (
+        float(os.getenv("BALE_RATE_LIMIT"))
+        if os.getenv("BALE_RATE_LIMIT")
+        else None
+    )
+
     # Logging level
     LOG_LEVEL: str = os.getenv("BALE_LOG_LEVEL", "INFO").upper()
 

@@ -37,10 +37,18 @@ def main():
     default=None,
     help="Specific session name or phone number to activate.",
 )
-def run(transport: str, session: Optional[str]):
+@click.option(
+    "--bale-transport",
+    type=click.Choice(["web", "android"], case_sensitive=False),
+    default=None,
+    help="aiobale transport ('web' or 'android', overrides BALE_TRANSPORT).",
+)
+def run(transport: str, session: Optional[str], bale_transport: Optional[str]):
     """Run the Bale MCP Server."""
     if session:
         config.ACTIVE_SESSION = session
+    if bale_transport:
+        config.TRANSPORT = bale_transport.lower()
 
     # Stdio transport shouldn't write non-JSON-RPC logs to stdout
     if transport == "stdio":
@@ -87,18 +95,42 @@ def list_sessions_cmd():
 
 @main.command()
 @click.option("--phone", prompt="Enter phone number (e.g. 989123456789)", help="Phone number in international format.")
-def login(phone: str):
+@click.option(
+    "--bale-transport",
+    type=click.Choice(["web", "android"], case_sensitive=False),
+    default=None,
+    help="aiobale transport ('web' or 'android').",
+)
+@click.option("--device-title", default=None, help="Custom device title shown in Bale login notifications.")
+@click.option("--user-agent", default=None, help="Custom User-Agent header.")
+@click.option("--proxy", default=None, help="Optional HTTP/SOCKS proxy URL.")
+def login(
+    phone: str,
+    bale_transport: Optional[str],
+    device_title: Optional[str],
+    user_agent: Optional[str],
+    proxy: Optional[str],
+):
     """Interactive login to authenticate a new Bale user account."""
+    if bale_transport:
+        config.TRANSPORT = bale_transport.lower()
+    if device_title:
+        config.DEVICE_TITLE = device_title
+    if user_agent:
+        config.USER_AGENT = user_agent
+    if proxy:
+        config.PROXY = proxy
+
     clean_phone = phone.strip().replace("+", "").replace(" ", "")
     if clean_phone.startswith("0"):
         clean_phone = "98" + clean_phone[1:]
 
     phone_int = int(clean_phone)
-    console.print(f"[cyan]Sending verification code to [bold]{phone_int}[/bold]...[/cyan]")
+    console.print(f"[cyan]Sending verification code to [bold]{phone_int}[/bold] (transport={config.TRANSPORT})...[/cyan]")
 
     async def _do_login():
         try:
-            res = await session_manager.start_phone_auth(phone_int)
+            res = await session_manager.start_phone_auth(phone_int, device_title=device_title)
             if not res.get("success"):
                 console.print(f"[bold red]Failed to send code:[/bold red] {res.get('message', res.get('error'))}")
                 return
