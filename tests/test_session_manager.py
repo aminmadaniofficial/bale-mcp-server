@@ -53,3 +53,30 @@ def test_build_client_forwards_config(monkeypatch, tmp_path):
     assert client.session.user_agent == "Bale-Android/15"
     assert client.session.proxy == "http://127.0.0.1:7897"
     assert client._rate_limit == 0.5
+
+
+def test_reconnect_uses_exact_session_path(monkeypatch, tmp_path):
+    import asyncio
+    from bale_mcp.session_manager import SessionManager
+
+    mgr = SessionManager()
+    ext_file = tmp_path / "external_anon.bale"
+    ext_file.write_bytes(b"{}")
+    mgr._active_session_name = "external_anon"
+    mgr._active_session_path = ext_file.resolve()
+    mgr._active_client = None
+
+    called_with = []
+
+    from types import SimpleNamespace
+
+    async def fake_connect(identifier=None):
+        called_with.append(identifier)
+        mgr._active_client = SimpleNamespace(
+            transport="android", session=SimpleNamespace(connected=True)
+        )
+        return {"status": "connected"}
+
+    monkeypatch.setattr(mgr, "connect", fake_connect)
+    asyncio.run(mgr.ensure_connected())
+    assert called_with == [str(ext_file.resolve())]

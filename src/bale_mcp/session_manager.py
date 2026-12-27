@@ -22,6 +22,7 @@ class SessionManager:
     def __init__(self):
         self._active_client: Optional[Client] = None
         self._active_session_name: Optional[str] = None
+        self._active_session_path: Optional[Path] = None
         self._pending_auth_transaction: Optional[str] = None
         self._pending_auth_phone: Optional[int] = None
         self._temp_auth_client: Optional[Client] = None
@@ -181,16 +182,20 @@ class SessionManager:
 
             self._active_client = client
             self._active_session_name = target_path.stem
+            self._active_session_path = target_path.resolve()
 
-            return await self.get_me_summary()
+            return await self._build_me_summary(client)
 
     async def ensure_connected(self) -> Client:
         """
-        Ensures the client is connected with an active, open WebSocket.
-        If connection was lost, reset, or closed due to collision, automatically reconnects.
+        Ensures the client is connected with an active session.
+        If connection was lost or closed, reconnects to the EXACT same session path
+        (never silently falling back to a different account).
         """
         if self._active_client is None:
-            if config.AUTO_CONNECT:
+            if self._active_session_path is not None:
+                await self.connect(str(self._active_session_path))
+            elif config.AUTO_CONNECT:
                 await self.connect()
             else:
                 raise RuntimeError("No active Bale session connected. Use bale_connect_session first.")
@@ -199,13 +204,13 @@ class SessionManager:
 
         if is_closed:
             logger.info(f"Session '{self._active_session_name}' connection dropped or closed by server. Auto-reconnecting...")
-            target_name = self._active_session_name
+            target_ref = str(self._active_session_path) if self._active_session_path else self._active_session_name
             try:
                 await self._active_client.stop()
             except Exception:
                 pass
             self._active_client = None
-            await self.connect(target_name)
+            await self.connect(target_ref)
 
         return self._active_client
 
@@ -230,25 +235,21 @@ class SessionManager:
             ))
             if is_conn_error:
                 logger.warning(f"Connection error detected ({e}). Reconnecting and retrying operation...")
-                target_name = self._active_session_name
+                target_ref = str(self._active_session_path) if self._active_session_path else self._active_session_name
                 if self._active_client:
                     try:
                         await self._active_client.stop()
                     except Exception:
                         pass
                     self._active_client = None
-                await self.connect(target_name)
+                await self.connect(target_ref)
                 client = self._active_client
 
                 return await operation(client)
             raise
 
-    async def get_me_summary(self) -> Dict[str, Any]:
-        """
-        Fetches current account information from the active client.
-        """
-        client = await self.get_client()
-
+    async def _build_me_summary(self, client: Client) -> Dict[str, Any]:
+        """Builds account summary for a connected client without re-acquiring the lock."""
         me_data = getattr(client, "me", None)
         user_auth = getattr(me_data, "user", None) if me_data else None
 
@@ -266,7 +267,6 @@ class SessionManager:
             "phone": self._active_session_name,
         }
 
-        # Try to enrich with get_me call if possible
         try:
             full_me = await client.get_me()
             summary["about"] = getattr(full_me, "about", "")
@@ -276,6 +276,13 @@ class SessionManager:
             logger.debug(f"Could not fetch full user profile: {e}")
 
         return summary
+
+    async def get_me_summary(self) -> Dict[str, Any]:
+        """
+        Fetches current account information from the active client.
+        """
+        client = await self.get_client()
+        return await self._build_me_summary(client)
 
     async def start_phone_auth(
         self,
@@ -373,6 +380,7 @@ class SessionManager:
             await temp_client.start(run_in_background=True, signal_handling=False)
             self._active_client = temp_client
             self._active_session_name = str(phone)
+            self._active_session_path = session_file.resolve()
             self._pending_auth_transaction = None
             self._pending_auth_phone = None
             self._temp_auth_client = None
@@ -421,6 +429,7 @@ class SessionManager:
             await temp_client.start(run_in_background=True, signal_handling=False)
             self._active_client = temp_client
             self._active_session_name = str(phone)
+            self._active_session_path = session_file.resolve()
             self._pending_auth_transaction = None
             self._pending_auth_phone = None
             self._temp_auth_client = None
@@ -456,6 +465,7 @@ class SessionManager:
 
             self._active_client = None
             self._active_session_name = None
+            self._active_session_path = None
 
             return {"success": True, "message": f"Session '{session_name}' disconnected."}
 
